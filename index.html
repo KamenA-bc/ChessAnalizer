@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess Analyzer Beta</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    body {
+      max-width: 760px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+    }
+    form {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.5rem;
+    }
+    input, button {
+      padding: 0.55rem 0.75rem;
+      font-size: 1rem;
+      border-radius: 6px;
+      border: 1px solid #8884;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+    }
+    input[type="number"] {
+      width: 80px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .error {
+      padding: 0.75rem 1rem;
+      border-radius: 6px;
+      background: #ef444422;
+      border: 1px solid #ef444466;
+      margin-bottom: 1rem;
+    }
+    .game {
+      border: 1px solid #8884;
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      margin-bottom: 0.75rem;
+    }
+    .game-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-weight: 600;
+    }
+    .meta {
+      font-size: 0.9rem;
+      opacity: 0.8;
+      margin: 0.25rem 0 0.5rem;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.85rem;
+      padding: 0.75rem;
+      border-radius: 6px;
+      background: #8881;
+      margin: 0.5rem 0 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>Chess.com Game Fetcher</h1>
+
+  <form id="search-form">
+    <input id="username" type="text" placeholder="Chess.com username (e.g. hikaru)" required />
+    <input id="limit" type="number" min="1" max="50" value="5" title="Number of games" />
+    <button id="submit-btn" type="submit">Fetch Games</button>
+  </form>
+
+  <div id="status"></div>
+  <div id="results"></div>
+
+  <script>
+    const form = document.getElementById("search-form");
+    const usernameInput = document.getElementById("username");
+    const limitInput = document.getElementById("limit");
+    const submitBtn = document.getElementById("submit-btn");
+    const statusEl = document.getElementById("status");
+    const resultsEl = document.getElementById("results");
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const username = usernameInput.value.trim();
+      const limit = limitInput.value || "5";
+
+      statusEl.innerHTML = "Fetching games...";
+      resultsEl.innerHTML = "";
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch(
+          `/api/games?username=${encodeURIComponent(username)}&limit=${encodeURIComponent(limit)}`
+        );
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to fetch games.");
+        }
+
+        const games = data.games || [];
+        statusEl.textContent = games.length === 0
+          ? `No standard chess games found for "${username}".`
+          : `Showing ${games.length} recent game(s) for "${username}":`;
+
+        resultsEl.innerHTML = games.map((game) => {
+          const date = new Date(game.endTime * 1000).toLocaleString();
+          return `
+            <div class="game">
+              <div class="game-header">
+                <span>
+                  ${escapeHtml(game.white.username)} (${game.white.rating}) [${escapeHtml(game.white.result)}]
+                  vs
+                  ${escapeHtml(game.black.username)} (${game.black.rating}) [${escapeHtml(game.black.result)}]
+                </span>
+                <a href="${escapeHtml(game.url)}" target="_blank" rel="noreferrer">View on Chess.com</a>
+              </div>
+              <div class="meta">
+                ${escapeHtml(game.timeClass)} (${escapeHtml(game.timeControl)}) • ${escapeHtml(date)}
+              </div>
+              <details>
+                <summary>Show PGN</summary>
+                <pre>${escapeHtml(game.pgn)}</pre>
+              </details>
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        statusEl.innerHTML = `<div class="error">${escapeHtml(err.message)}</div>`;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
